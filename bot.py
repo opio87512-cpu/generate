@@ -8,9 +8,10 @@ from datetime import datetime, timezone
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
+from aiogram.exceptions import TelegramAPIError
 from aiogram.types import (
     CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup,
-    Message, MessageReactionUpdated,
+    Message, MessageReactionUpdated, ReactionTypeEmoji,
 )
 from dotenv import load_dotenv
 
@@ -18,6 +19,7 @@ load_dotenv()
 TOKEN = os.getenv("BOT_TOKEN", "").strip()
 ADMIN_IDS = {int(x) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()}
 DB_PATH = os.getenv("DATABASE_PATH", "engagement_tests.sqlite3")
+REACTION_EMOJI = os.getenv("REACTION_EMOJI", "👍").strip() or "👍"
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("engagement-test-bot")
@@ -87,18 +89,7 @@ def reaction_names(items):
 
 def post_keyboard(session_id):
     return InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(text="Poll test: 50 votes", callback_data=f"post:{session_id}:poll:50:4"),
-            InlineKeyboardButton(text="Poll test: 100", callback_data=f"post:{session_id}:poll:100:4"),
-        ],
-        [
-            InlineKeyboardButton(text="👍 25 reactions", callback_data=f"post:{session_id}:react:25:👍"),
-            InlineKeyboardButton(text="❤️ 75 reactions", callback_data=f"post:{session_id}:react:75:❤️"),
-        ],
-        [
-            InlineKeyboardButton(text="🔥 150 reactions", callback_data=f"post:{session_id}:react:150:🔥"),
-            InlineKeyboardButton(text="View test report", callback_data=f"post:{session_id}:report"),
-        ],
+        [InlineKeyboardButton(text="View session report", callback_data=f"post:{session_id}:report")]
     ])
 
 
@@ -117,10 +108,10 @@ async def start(message: Message):
         await message.answer("This is an administrator-only testing bot.")
         return
     await message.answer(
-        "Telegram Engagement Test Lab\n\n"
-        "SIMULATION ONLY: generated votes and reactions are virtual database records. "
-        "They do not change Telegram polls or posts.\n\n"
-        "Forward a post to me to open its automatic test menu.\n\n"
+        "Telegram Engagement Management Bot\n\n"
+        f"When you forward an eligible channel post, I try to add one real {REACTION_EMOJI} reaction from this bot account. "
+        "This requires Telegram to expose the original channel and message, and the bot to have access and permission.\n\n"
+        "Forward a channel post to me to try it. Virtual simulation commands remain separate and do not change Telegram engagement.\n\n"
         "/add_target <chat_id> <name> — register a reporting target\n"
         "/targets — list registered targets\n"
         "/simulate_poll <count> <options> [chat_id|all] — virtual poll votes\n"
@@ -170,6 +161,21 @@ async def forwarded_post(message: Message):
         )
 
     source_line = f"Source: {source_title}"
+    reaction_status = "No real reaction was attempted because Telegram did not provide the original channel post details."
+    if origin_type == "MessageOriginChannel" and source_chat_id is not None and source_message_id is not None:
+        try:
+            await message.bot.set_message_reaction(
+                chat_id=source_chat_id,
+                message_id=source_message_id,
+                reaction=[ReactionTypeEmoji(emoji=REACTION_EMOJI)],
+            )
+            reaction_status = f"✅ Added one real {REACTION_EMOJI} reaction from this bot to the original post."
+        except TelegramAPIError as exc:
+            log.warning("Could not react to forwarded source post %s/%s: %s", source_chat_id, source_message_id, exc)
+            reaction_status = (
+                f"⚠️ Could not add the {REACTION_EMOJI} reaction. Check that the bot is an administrator "
+                "in the source channel and that this reaction is allowed."
+            )
     if source_chat_id is not None:
         source_line += f" (chat ID: {source_chat_id})"
     if source_message_id is not None:
@@ -181,7 +187,8 @@ async def forwarded_post(message: Message):
         "📋 Forwarded post received — test session created.\n\n"
         f"{source_line}\n"
         f"Session: {session_id}\n\n"
-        "Choose a virtual test below. Nothing will be posted to Telegram and no real votes or reactions will be changed.",
+        f"{reaction_status}\n\n"
+        "Only one reaction from the bot account is attempted. Virtual vote/reaction commands, if used, remain private database simulations.",
         reply_markup=post_keyboard(session_id),
     )
 
@@ -414,7 +421,7 @@ async def health_handler(reader, writer):
         request_line = await asyncio.wait_for(reader.readline(), timeout=5)
         while True:
             line = await asyncio.wait_for(reader.readline(), timeout=5)
-            if line in (b"\\r\\n", b"\\n", b""):
+            if line in (b"\r\n", b"\n", b""):
                 break
         path = request_line.decode("utf-8", "ignore").split(" ")[1] if request_line else "/"
         if path in ("/", "/health", "/healthz"):
@@ -424,10 +431,10 @@ async def health_handler(reader, writer):
             body = b"Not found"
             status = b"404 Not Found"
         writer.write(
-            b"HTTP/1.1 " + status + b"\\r\\n"
-            b"Content-Type: text/plain; charset=utf-8\\r\\n"
-            b"Content-Length: " + str(len(body)).encode() + b"\\r\\n"
-            b"Connection: close\\r\\n\\r\\n" + body
+            b"HTTP/1.1 " + status + b"\r\n"
+            b"Content-Type: text/plain; charset=utf-8\r\n"
+            b"Content-Length: " + str(len(body)).encode() + b"\r\n"
+            b"Connection: close\r\n\r\n" + body
         )
         await writer.drain()
     except (asyncio.TimeoutError, ConnectionError, IndexError):
@@ -458,7 +465,7 @@ async def main():
         async with server:
             await asyncio.gather(
                 server.serve_forever(),
-                dp.start_polling(bot, allowed_updates=["message", "message_reaction"]),
+                dp.start_polling(bot, allowed_updates=["message", "message_reaction", "message_reaction_count"]),
             )
     finally:
         await bot.session.close()
