@@ -1,21 +1,31 @@
 # Telegram Engagement Test Lab
 
-A Python Telegram bot for controlled, multi-chat engagement testing. It creates virtual poll votes, virtual reaction events, and synthetic user identities in SQLite. It can also observe actual reaction-change updates from chats where Telegram delivers them to the bot.
+A Python Telegram bot for controlled, multi-chat engagement testing. All generated votes, reactions, and identities are virtual SQLite records. The bot does not cast native Telegram poll votes or add reactions to Telegram posts.
 
-## Important boundaries
+## Forward-to-Test workflow
 
-- Simulated votes are local test records only. They do not cast votes in Telegram polls.
-- Simulated reactions are local test records only. They do not add reactions to Telegram messages.
-- Virtual identities are synthetic IDs, not Telegram accounts.
-- The observer stores actual reaction-change updates Telegram sends to the bot. It cannot identify people who merely opened or viewed a post.
-- The bot does not automate user accounts, bypass Telegram restrictions, or manipulate public engagement.
+1. Forward a Telegram post to the bot in a private chat.
+2. The bot creates a private test session and displays an inline menu.
+3. Choose a preset virtual poll test, virtual reaction test, or report.
+4. Results are saved against that forwarded-post session and can be viewed separately.
 
-## Requirements
+The menu offers example presets (50/100 virtual poll votes; 25/75/150 virtual reaction events). These values are local test records only.
 
-- Python 3.10+
-- A Telegram bot token from https://t.me/BotFather
-- Your numeric Telegram user ID
-- To observe reaction changes, add the bot to the relevant chats and configure the permissions/update access Telegram supports.
+Telegram may hide the original source details for some forwards, especially protected or privacy-restricted content. When the original chat ID is unavailable, the bot labels the session using the forwarded copy and clearly reports that limitation. It does not attempt to bypass forwarding restrictions.
+
+## Other commands
+
+| Command | Purpose |
+|---|---|
+| `/start`, `/help` | Show instructions |
+| `/add_target <chat_id> <name>` | Add a reporting target |
+| `/targets` | List registered targets |
+| `/simulate_poll <count> <options> [chat_id|all]` | Create virtual poll-vote records |
+| `/simulate_reactions <count> <emoji> [chat_id|all]` | Create virtual reaction records |
+| `/users <count>` | Create synthetic test identities |
+| `/report` | Show virtual totals by target |
+
+All administrative commands and forwarded-post menus are restricted to IDs in `ADMIN_IDS`.
 
 ## Render deployment
 
@@ -24,7 +34,7 @@ Create a **Background Worker** connected to this repository.
 - Build command: `pip install -r requirements.txt`
 - Start command: `python bot.py`
 
-Set these environment variables in Render:
+Set environment variables:
 
 | Key | Value |
 |---|---|
@@ -32,39 +42,12 @@ Set these environment variables in Render:
 | `ADMIN_IDS` | Your numeric Telegram user ID(s), comma-separated |
 | `DATABASE_PATH` | `engagement_tests.sqlite3` |
 
-Do not commit your real bot token to GitHub. For persistent records across redeployments, configure persistent storage or move the database to a managed database.
+Do not commit your real bot token. Configure persistent storage if you need SQLite data to survive redeployments or instance replacements.
 
-## Registering multiple test targets
+## Data and limitations
 
-Register each group or channel using its numeric chat ID and a descriptive name:
-
-```
-/add_target -1001234567890 My Group
-/add_target -1009876543210 News Channel
-/targets
-```
-
-These are simulation labels only. Registering a target does not send messages or modify its polls/reactions.
-
-## Admin commands
-
-| Command | Purpose |
-|---|---|
-| `/add_target <chat_id> <name>` | Register a group/channel as a local simulation target |
-| `/targets` | List registered targets |
-| `/simulate_poll 100 4 all` | Generate 100 virtual votes per registered target, across 4 options |
-| `/simulate_poll 100 4 -1001234567890` | Generate virtual votes for one registered target |
-| `/simulate_reactions 75 👍 all` | Generate 75 virtual reaction events per registered target |
-| `/simulate_reactions 75 👍 -1001234567890` | Generate virtual reaction events for one target |
-| `/users 50` | Create 50 synthetic test identities |
-| `/report` | Show simulation totals separately by target |
-
-The count limit is 10,000 per target per command. The `all` selector applies the requested count to every registered target.
-
-## Data
-
-SQLite database: `engagement_tests.sqlite3` (configurable with `DATABASE_PATH`). Simulation events, registered targets, and observed real reaction updates are stored separately.
-
-## Telegram limitations
-
-The Bot API does not let a bot cast native poll votes as arbitrary users or add reactions on behalf of arbitrary users. Poll-answer updates are available for polls sent by the bot; visibility into other polls is limited. Message reaction updates depend on Telegram's supported update types and chat permissions. A bot cannot reliably know who viewed a post merely because a public link was opened.
+- `forwarded_posts` stores the forwarded-post test session and source metadata when Telegram supplies it.
+- `events` stores clearly labelled virtual simulation records.
+- `real_reactions` stores actual reaction-change updates Telegram sends to the bot, separately from simulations.
+- A forward does not always reveal the original chat or message. A bot cannot identify people who merely opened a post link.
+- Synthetic identities are not Telegram accounts. No genuine votes or reactions are created or modified.
