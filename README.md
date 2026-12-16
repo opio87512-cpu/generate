@@ -54,4 +54,4 @@ Do not commit your real bot token. Configure persistent storage if you need SQLi
 - `events` stores clearly labelled virtual simulation records.
 - `real_reactions` stores actual user reaction-change updates Telegram sends to the bot, separately from simulations. Telegram does not send `message_reaction` updates for reactions set by bots.
 - A forward does not always reveal the original chat or message. A bot cannot identify people who merely opened a post link.
-- Synthetic identities are not Telegram accounts. No genuine votes or reactions are created or modified.
+- Synthetic identities are not Telegram accounts. Virtual poll votes and virtual reaction events do not change Telegram. The bot's configured single reaction on an eligible original channel post is a real reaction made by the bot account.
