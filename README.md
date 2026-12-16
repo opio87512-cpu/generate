@@ -1,13 +1,13 @@
 # Telegram Engagement Test Lab
 
-A Python Telegram bot for controlled engagement testing. It creates virtual poll votes, virtual reaction events, and synthetic user identities in SQLite. It can also observe real reaction-change updates from one configured Telegram group when Telegram permissions allow.
+A Python Telegram bot for controlled, multi-chat engagement testing. It creates virtual poll votes, virtual reaction events, and synthetic user identities in SQLite. It can also observe actual reaction-change updates from chats where Telegram delivers them to the bot.
 
 ## Important boundaries
 
-- Simulated votes are test records only. They do not cast votes in Telegram polls.
-- Simulated reactions are test records only. They do not add reactions to Telegram messages.
+- Simulated votes are local test records only. They do not cast votes in Telegram polls.
+- Simulated reactions are local test records only. They do not add reactions to Telegram messages.
 - Virtual identities are synthetic IDs, not Telegram accounts.
-- The observer records reaction changes Telegram actually sends to the bot. It cannot identify people who merely opened or viewed a post.
+- The observer stores actual reaction-change updates Telegram sends to the bot. It cannot identify people who merely opened or viewed a post.
 - The bot does not automate user accounts, bypass Telegram restrictions, or manipulate public engagement.
 
 ## Requirements
@@ -15,37 +15,56 @@ A Python Telegram bot for controlled engagement testing. It creates virtual poll
 - Python 3.10+
 - A Telegram bot token from https://t.me/BotFather
 - Your numeric Telegram user ID
-- For live reaction observation: add the bot to your group as an administrator and grant the relevant permission. Telegram only sends updates it makes available to the bot.
+- To observe reaction changes, add the bot to the relevant chats and configure the permissions/update access Telegram supports.
 
-## Setup
+## Render deployment
 
-1. Clone this repository.
-2. Create and activate a virtual environment.
-3. Install dependencies with: pip install -r requirements.txt
-4. Copy .env.example to .env and fill in BOT_TOKEN, ADMIN_IDS, and optionally GROUP_ID.
-5. Run: python bot.py
+Create a **Background Worker** connected to this repository.
+
+- Build command: `pip install -r requirements.txt`
+- Start command: `python bot.py`
+
+Set these environment variables in Render:
+
+| Key | Value |
+|---|---|
+| `BOT_TOKEN` | Your BotFather token |
+| `ADMIN_IDS` | Your numeric Telegram user ID(s), comma-separated |
+| `DATABASE_PATH` | `engagement_tests.sqlite3` |
+
+Do not commit your real bot token to GitHub. For persistent records across redeployments, configure persistent storage or move the database to a managed database.
+
+## Registering multiple test targets
+
+Register each group or channel using its numeric chat ID and a descriptive name:
+
+```
+/add_target -1001234567890 My Group
+/add_target -1009876543210 News Channel
+/targets
+```
+
+These are simulation labels only. Registering a target does not send messages or modify its polls/reactions.
 
 ## Admin commands
 
 | Command | Purpose |
 |---|---|
-| /simulate_poll 100 4 | Generate 100 virtual votes across 4 options |
-| /simulate_reactions 75 👍 | Generate 75 virtual reaction events |
-| /users 50 | Create 50 synthetic test identities |
-| /report | Summarize simulated events and observed real reaction updates |
+| `/add_target <chat_id> <name>` | Register a group/channel as a local simulation target |
+| `/targets` | List registered targets |
+| `/simulate_poll 100 4 all` | Generate 100 virtual votes per registered target, across 4 options |
+| `/simulate_poll 100 4 -1001234567890` | Generate virtual votes for one registered target |
+| `/simulate_reactions 75 👍 all` | Generate 75 virtual reaction events per registered target |
+| `/simulate_reactions 75 👍 -1001234567890` | Generate virtual reaction events for one target |
+| `/users 50` | Create 50 synthetic test identities |
+| `/report` | Show simulation totals separately by target |
 
-Limits are bounded to keep test runs manageable.
+The count limit is 10,000 per target per command. The `all` selector applies the requested count to every registered target.
 
 ## Data
 
-SQLite database: engagement_tests.sqlite3 (configurable with DATABASE_PATH). Simulation events and observed real reaction updates are stored separately.
+SQLite database: `engagement_tests.sqlite3` (configurable with `DATABASE_PATH`). Simulation events, registered targets, and observed real reaction updates are stored separately.
 
 ## Telegram limitations
 
-The Bot API does not let a bot cast native poll votes as arbitrary users or add reactions on behalf of arbitrary users. Poll-answer updates are available for polls sent by the bot; visibility into other polls is limited. Message reaction updates require appropriate group setup and Telegram permissions. A bot cannot reliably know who viewed a post merely from a public link being opened.
-
-## Next development steps
-
-- Add a dashboard and CSV export for test campaigns.
-- Add anomaly scoring for burst rate, concentration, and repeated synthetic actor patterns.
-- Add automated tests for event generation and report aggregation.
+The Bot API does not let a bot cast native poll votes as arbitrary users or add reactions on behalf of arbitrary users. Poll-answer updates are available for polls sent by the bot; visibility into other polls is limited. Message reaction updates depend on Telegram's supported update types and chat permissions. A bot cannot reliably know who viewed a post merely because a public link was opened.
