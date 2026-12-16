@@ -29,10 +29,10 @@ All administrative commands and forwarded-post menus are restricted to IDs in `A
 
 ## Render deployment
 
-Create a **Background Worker** connected to this repository.
+Create a **Web Service** connected to this repository.
 
 - Build command: `pip install -r requirements.txt`
-- Start command: `python bot.py`
+- Start command: `python bot.py`\n- Health check path: `/health`\n- The app listens on Render's assigned `PORT` and runs Telegram long polling alongside the HTTP health server.
 
 Set environment variables:
 
