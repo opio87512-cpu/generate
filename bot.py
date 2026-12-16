@@ -409,6 +409,37 @@ async def observe_reaction(update: MessageReactionUpdated):
         )
 
 
+async def health_handler(reader, writer):
+    try:
+        request_line = await asyncio.wait_for(reader.readline(), timeout=5)
+        while True:
+            line = await asyncio.wait_for(reader.readline(), timeout=5)
+            if line in (b"\\r\\n", b"\\n", b""):
+                break
+        path = request_line.decode("utf-8", "ignore").split(" ")[1] if request_line else "/"
+        if path in ("/", "/health", "/healthz"):
+            body = b"Telegram Engagement Test Lab is running."
+            status = b"200 OK"
+        else:
+            body = b"Not found"
+            status = b"404 Not Found"
+        writer.write(
+            b"HTTP/1.1 " + status + b"\\r\\n"
+            b"Content-Type: text/plain; charset=utf-8\\r\\n"
+            b"Content-Length: " + str(len(body)).encode() + b"\\r\\n"
+            b"Connection: close\\r\\n\\r\\n" + body
+        )
+        await writer.drain()
+    except (asyncio.TimeoutError, ConnectionError, IndexError):
+        pass
+    finally:
+        writer.close()
+        try:
+            await writer.wait_closed()
+        except ConnectionError:
+            pass
+
+
 async def main():
     if not TOKEN:
         raise RuntimeError("Set BOT_TOKEN in Render environment variables.")
@@ -416,8 +447,21 @@ async def main():
         raise RuntimeError("Set at least one numeric Telegram user ID in ADMIN_IDS.")
     con = db()
     con.close()
+
+    # Render Web Services require an HTTP listener on the assigned PORT.
+    port = int(os.getenv("PORT", "10000"))
+    server = await asyncio.start_server(health_handler, "0.0.0.0", port)
+    log.info("Health web server listening on 0.0.0.0:%s", port)
+
     bot = Bot(TOKEN)
-    await dp.start_polling(bot, allowed_updates=["message", "message_reaction"])
+    try:
+        async with server:
+            await asyncio.gather(
+                server.serve_forever(),
+                dp.start_polling(bot, allowed_updates=["message", "message_reaction"]),
+            )
+    finally:
+        await bot.session.close()
 
 
 if __name__ == "__main__":
